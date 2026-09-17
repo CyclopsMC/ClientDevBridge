@@ -54,7 +54,8 @@ public class InputControl {
 
     public static void mouseMove(double x, double y) {
         // Minecraft recomputes hover state every frame from MouseHandler's own position, so it has
-        // to be written directly. Asking GLFW to move the cursor does not work: it is ignored while
+        // to be written directly. Asking the window toolkit to move the cursor does not work: it is
+        // ignored while
         // the window is not focused, which it never is under a virtual display. Without this the
         // hovered slot, the hover highlight and any rendered tooltip keep tracking wherever the
         // pointer physically is, and a screenshot shows that rather than what was asked for.
@@ -138,7 +139,8 @@ public class InputControl {
      * A screen decides what a click means before it acts: {@code AbstractContainerScreen.mouseClicked}
      * works out which operation the button and the modifiers meant, and then calls
      * {@code slotClicked}. The modifiers it reads come from the static {@code Screen.hasShiftDown()},
-     * which asks GLFW for the real keyboard state -- so no amount of synthetic input reaches it, and
+     * which asks the window toolkit for the real keyboard state -- so no amount of synthetic input
+     * reaches it, and
      * {@code mouseClicked} takes no modifiers to pass either. That whole route is closed.
      *
      * What is open is saying which operation was meant. {@code quick_move} <em>is</em> shift-click;
@@ -240,7 +242,7 @@ public class InputControl {
         // A screen takes keyboard events by code. A mouse binding has no code to give it, so those
         // go down the binding path even with a screen open -- they would otherwise be delivered as
         // whichever keyboard key happens to share the button's number.
-        if (screen != null && key.getType() == InputConstants.Type.KEYSYM) {
+        if (screen != null && key.getType() == InputConstants.Type.KEYBOARD) {
             KeyEvent event = new KeyEvent(key.getValue(), -1, modifiers);
             switch (action) {
                 case "press" -> screen.keyPressed(event);
@@ -287,9 +289,12 @@ public class InputControl {
 
     /**
      * Input arrives as event records now, and a synthetic one needs no modifiers of its own.
+     *
+     * The button is translated on the way in: everything above this line speaks the protocol's
+     * numbering, and a screen expects Minecraft's.
      */
     private static MouseButtonEvent mouseEvent(double x, double y, int button, int modifiers) {
-        return new MouseButtonEvent(x, y, new MouseButtonInfo(button, modifiers));
+        return new MouseButtonEvent(x, y, new MouseButtonInfo(Keys.toMouseButton(button), modifiers));
     }
 
     private static Screen requireScreenFor(String what) {

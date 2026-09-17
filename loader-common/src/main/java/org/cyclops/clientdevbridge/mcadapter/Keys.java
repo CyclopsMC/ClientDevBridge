@@ -11,70 +11,91 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Turns the protocol's key names into GLFW key codes and, where one exists, the {@link KeyMapping}
- * bound to them.
+ * Turns the protocol's key names into the codes this Minecraft uses, and, where one exists, the
+ * {@link KeyMapping} bound to them.
  *
- * The protocol accepts either a GLFW constant name ({@code GLFW_KEY_E}, or just {@code E}) or a raw
- * integer, so a caller never has to know Minecraft's own naming.
+ * The protocol accepts either a key name ({@code GLFW_KEY_E}, or just {@code E}) or a raw integer,
+ * so a caller never has to know Minecraft's own naming.
+ *
+ * <h2>Why nothing here is a number any more</h2>
+ *
+ * It used to be: the names were resolved against a hard-coded table of GLFW codes, because that is
+ * what every Minecraft up to 26.2 keyed its input on. 26.3 replaced GLFW with SDL, and SDL numbers
+ * keys completely differently -- {@code A} is 4 rather than 65, {@code F1} is 58 rather than 290,
+ * the left mouse button is 1 rather than 0. A table of the old numbers still compiles and still
+ * resolves every name; it just names the wrong keys, silently, forever.
+ *
+ * So the numbers are gone and the names are resolved through {@link InputConstants#getKey(String)}
+ * against Minecraft's own table instead. Minecraft owns the mapping, which means it stays right
+ * across a renumbering like this one rather than having to be noticed and rewritten.
+ *
+ * The protocol's spelling and Minecraft's differ -- {@code LEFT_SHIFT} against
+ * {@code key.keyboard.left.shift} -- so the name is converted rather than looked up: upper snake
+ * case becomes dotted lower case. That is the whole translation, bar the two keys whose names do
+ * not correspond.
+ *
+ * A raw integer still passes straight through, and on this branch it means an SDL scancode. There
+ * is no way to keep that stable across the renumbering, which is the reason to prefer a name.
  *
  * @author rubensworks
  */
 public class Keys {
 
+    /** Where Minecraft's keyboard names live; the protocol's names are converted into these. */
+    private static final String KEYBOARD_PREFIX = "key.keyboard.";
+
+    /** Where Minecraft's mouse names live. */
+    private static final String MOUSE_PREFIX = "key.mouse.";
+
     /**
-     * The keys worth naming explicitly: everything that is not a plain letter, digit or function key.
+     * The two protocol names that are not their Minecraft name in disguise.
+     *
+     * Everything else -- {@code LEFT_SHIFT}, {@code PAGE_UP}, {@code GRAVE_ACCENT} -- is the dotted
+     * lower-case form of the same words. The super key is not: Minecraft calls it the Windows key.
      */
-    private static final Map<String, Integer> NAMED = Map.ofEntries(
-            Map.entry("SPACE", 32), Map.entry("APOSTROPHE", 39), Map.entry("COMMA", 44),
-            Map.entry("MINUS", 45), Map.entry("PERIOD", 46), Map.entry("SLASH", 47),
-            Map.entry("SEMICOLON", 59), Map.entry("EQUAL", 61),
-            Map.entry("LEFT_BRACKET", 91), Map.entry("BACKSLASH", 92), Map.entry("RIGHT_BRACKET", 93),
-            Map.entry("GRAVE_ACCENT", 96),
-            Map.entry("ESCAPE", 256), Map.entry("ENTER", 257), Map.entry("TAB", 258),
-            Map.entry("BACKSPACE", 259), Map.entry("INSERT", 260), Map.entry("DELETE", 261),
-            Map.entry("RIGHT", 262), Map.entry("LEFT", 263), Map.entry("DOWN", 264), Map.entry("UP", 265),
-            Map.entry("PAGE_UP", 266), Map.entry("PAGE_DOWN", 267), Map.entry("HOME", 268), Map.entry("END", 269),
-            Map.entry("CAPS_LOCK", 280), Map.entry("SCROLL_LOCK", 281), Map.entry("NUM_LOCK", 282),
-            Map.entry("PRINT_SCREEN", 283), Map.entry("PAUSE", 284),
-            Map.entry("LEFT_SHIFT", 340), Map.entry("LEFT_CONTROL", 341), Map.entry("LEFT_ALT", 342),
-            Map.entry("LEFT_SUPER", 343), Map.entry("RIGHT_SHIFT", 344), Map.entry("RIGHT_CONTROL", 345),
-            Map.entry("RIGHT_ALT", 346), Map.entry("RIGHT_SUPER", 347), Map.entry("MENU", 348));
-
-    /** GLFW modifier bits, as accepted in the protocol's `modifiers` field. */
-    public static final int MOD_SHIFT = 0x0001;
-    public static final int MOD_CONTROL = 0x0002;
-    public static final int MOD_ALT = 0x0004;
+    private static final Map<String, String> ALIASES = Map.of(
+            "LEFT_SUPER", "left.win", "RIGHT_SUPER", "right.win");
 
     /**
-     * Resolves a key name or code to a GLFW key code.
+     * Modifier bits, as accepted in the protocol's `modifiers` field.
+     *
+     * Read from Minecraft rather than written down for the same reason as the key codes: SDL's bits
+     * are not GLFW's, and shift is 3 here rather than 1.
+     */
+    public static final int MOD_SHIFT = InputConstants.MOD_SHIFT;
+    public static final int MOD_CONTROL = InputConstants.MOD_CONTROL;
+    public static final int MOD_ALT = InputConstants.MOD_ALT;
+
+    /**
+     * Resolves a key name or code to the keyboard code this Minecraft uses.
      */
     public static int toKeyCode(String raw) {
+        return toKeyboardKey(raw).getValue();
+    }
+
+    /**
+     * Resolves a key name or code to a keyboard key.
+     */
+    public static InputConstants.Key toKeyboardKey(String raw) {
         String name = raw.trim().toUpperCase(Locale.ROOT);
         try {
-            return Integer.parseInt(name);
+            return InputConstants.Type.KEYBOARD.getOrCreate(Integer.parseInt(name));
         } catch (NumberFormatException ignored) {
             // Not a raw code; fall through to the name forms below.
         }
         if (name.startsWith("GLFW_KEY_")) {
             name = name.substring("GLFW_KEY_".length());
         }
-        Integer named = NAMED.get(name);
-        if (named != null) {
-            return named;
-        }
-        if (name.length() == 1) {
-            char character = name.charAt(0);
-            if (character >= 'A' && character <= 'Z') {
-                return character; // GLFW letter codes are the ASCII uppercase values.
+        String vanilla = ALIASES.getOrDefault(name, name.toLowerCase(Locale.ROOT).replace('_', '.'));
+        try {
+            InputConstants.Key key = InputConstants.getKey(KEYBOARD_PREFIX + vanilla);
+            if (!key.equals(InputConstants.UNKNOWN)) {
+                return key;
             }
-            if (character >= '0' && character <= '9') {
-                return character;
-            }
+        } catch (IllegalArgumentException ignored) {
+            // Minecraft does not know the name; report it the way the protocol talks about keys.
         }
-        if (name.matches("F([1-9]|1\\d|2[0-5])")) {
-            return 289 + Integer.parseInt(name.substring(1)); // GLFW_KEY_F1 == 290
-        }
-        throw RpcException.invalidParams("Unknown key '" + raw + "'. Use a GLFW name such as 'GLFW_KEY_E', "
+        throw RpcException.invalidParams("Unknown key '" + raw + "'. Use a name such as 'GLFW_KEY_E', "
                 + "a single letter or digit, 'F3', a named key like 'ESCAPE', a raw integer key code, "
                 + "or -- for a held action -- 'ATTACK', 'USE', 'PICK', 'MOUSE_LEFT' or 'HOTBAR_1'.");
     }
@@ -89,7 +110,7 @@ public class Keys {
      * Three name families are accepted. The action names ({@code ATTACK}, {@code USE},
      * {@code PICK}) are what a caller usually means and say nothing about which button they sit on;
      * the mouse names ({@code MOUSE_LEFT} and friends) address the button directly; and everything
-     * else falls through to {@link #toKeyCode} as before.
+     * else falls through to {@link #toKeyboardKey} as before.
      */
     public static InputConstants.Key toBinding(String raw) {
         String name = raw.trim().toUpperCase(Locale.ROOT);
@@ -105,15 +126,33 @@ public class Keys {
                  "HOTBAR_6", "HOTBAR_7", "HOTBAR_8", "HOTBAR_9" ->
                     options.keyHotbarSlots[Integer.parseInt(name.substring("HOTBAR_".length())) - 1]
                             .getDefaultKey();
-            case "MOUSE_LEFT" -> toMouseKey(0);
-            case "MOUSE_RIGHT" -> toMouseKey(1);
-            case "MOUSE_MIDDLE" -> toMouseKey(2);
-            default -> toInputKey(toKeyCode(raw));
+            case "MOUSE_LEFT" -> InputConstants.getKey(MOUSE_PREFIX + "left");
+            case "MOUSE_RIGHT" -> InputConstants.getKey(MOUSE_PREFIX + "right");
+            case "MOUSE_MIDDLE" -> InputConstants.getKey(MOUSE_PREFIX + "middle");
+            default -> toKeyboardKey(raw);
         };
     }
 
     public static InputConstants.Key toInputKey(int keyCode) {
-        return InputConstants.Type.KEYSYM.getOrCreate(keyCode);
+        return InputConstants.Type.KEYBOARD.getOrCreate(keyCode);
+    }
+
+    /**
+     * Converts the protocol's mouse button number into the one this Minecraft uses.
+     *
+     * The protocol numbers buttons the way GLFW did -- 0 left, 1 right, 2 middle -- and that is a
+     * wire contract shared with every other branch, so it stays put. SDL numbers them 1 left,
+     * 2 middle, 3 right, which is neither the same order nor the same base, so passing the
+     * protocol's number through would click the wrong button rather than fail.
+     */
+    public static int toMouseButton(int protocolButton) {
+        return switch (protocolButton) {
+            case 0 -> InputConstants.MOUSE_BUTTON_LEFT;
+            case 1 -> InputConstants.MOUSE_BUTTON_RIGHT;
+            case 2 -> InputConstants.MOUSE_BUTTON_MIDDLE;
+            // The extra buttons keep their order and only lose the zero base.
+            default -> protocolButton + 1;
+        };
     }
 
     public static InputConstants.Key toMouseKey(int button) {
@@ -139,9 +178,9 @@ public class Keys {
             if (mapping.isUnbound()) {
                 continue;
             }
-            // Keyboard and mouse are separate namespaces -- button 0 and the key code 0 are not
-            // the same input -- so the match has to be made against the right one. Matching only
-            // the keyboard is what made every mouse binding unreachable.
+            // Keyboard and mouse are separate namespaces -- the left button and the key code that
+            // shares its number are not the same input -- so the match has to be made against the
+            // right one. Matching only the keyboard is what made every mouse binding unreachable.
             if (mouse
                     ? mapping.matchesMouse(new net.minecraft.client.input.MouseButtonEvent(
                             0, 0, new net.minecraft.client.input.MouseButtonInfo(key.getValue(), 0)))

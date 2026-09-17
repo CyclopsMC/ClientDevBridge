@@ -134,7 +134,7 @@ Screenshot comparison only works if the client holds still. What is already hand
   screenshot taken near one.
 - `player.teleport` waits for the position to round-trip before returning.
 - Sizes are in framebuffer pixels everywhere, including `window.resize`, and are converted into the
-  screen coordinates GLFW wants. A display that scales windows -- every Retina Mac -- otherwise
+  screen coordinates a window is sized in. A display that scales windows -- every Retina Mac -- otherwise
   renders the same client at twice the size a headless runner does, which is the one determinism
   bug that survives a golden image: both machines are internally consistent and disagree.
 

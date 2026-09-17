@@ -613,13 +613,16 @@ log "Phase 5e: commands run on the server thread"
 # with it, and a command reading blocks straight back saw them half-built. The only evidence was a
 # "[Render thread/ERROR] [minecraft/Commands]" line in a log after the crash, so the reply names
 # the thread and this pins it.
-THREAD="$("$CLI" --project "$CONSUMER" --json command "time set noon" \
-  | python3 -c "import json,sys; print(json.load(sys.stdin)['thread'])")"
+# The probe is the placement below rather than a command of its own. It used to be
+# `time set noon`, which 26.3 turned into a failure when the time is already noon -- as it is,
+# because world-reset sets it. Several commands became strict that way (game rules too), so the
+# probe is one whose effect cannot already have happened.
+PLACED="$("$CLI" --project "$CONSUMER" --json command "setblock 3 4 3 minecraft:chest[facing=north]")"
+THREAD="$(python3 -c "import json,sys; print(json.loads(sys.argv[1])['thread'])" "$PLACED")"
 [[ "$THREAD" == *Server* ]] || fail "commands ran on '$THREAD' rather than the server thread"
 [[ "$THREAD" != *Render* ]] || fail "commands ran on the render thread, which races the tick"
 
 # The symptom that bug produced: a block placed by one command not being there for the next.
-"$CLI" --project "$CONSUMER" command "setblock 3 4 3 minecraft:chest[facing=north]" >/dev/null
 "$CLI" --project "$CONSUMER" command "data get block 3 4 3" >/dev/null \
   || fail "a block placed by one command was not visible to the next"
 "$CLI" --project "$CONSUMER" command "setblock 3 4 3 minecraft:air" >/dev/null

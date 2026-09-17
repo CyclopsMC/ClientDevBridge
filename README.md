@@ -81,7 +81,8 @@ its changes come from.
 - **`screenshot`** — the framebuffer as a PNG, written to a file whose path is printed.
 - **`compare`** — that screenshot against a committed golden image, with a readable diff on failure.
 - **Input** — clicks, drags, scrolls, key presses and typing, delivered through the same listener
-  methods GLFW callbacks use, so widgets see exactly what a real click produces.
+  methods the window toolkit's own callbacks use, so widgets see exactly what a real click
+  produces.
 - **World control** — a deterministic creative superflat world on demand, commands on the
   integrated server, block and inventory inspection.
 - **`hotswap`** — recompile and redefine changed classes in the running client over JDWP.

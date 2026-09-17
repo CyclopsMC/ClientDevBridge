@@ -4,6 +4,50 @@ All notable changes to ClientDevBridge are documented here.
 
 ## Unreleased
 
+### Phase 16 — Minecraft 26.3
+
+This branch now targets Minecraft 26.3 (NeoForge 26.3.0.3-beta, Fabric API 0.160.7+26.3, loader
+0.19.5). The 26.2 line is frozen on `master-26.2`.
+
+26.3 rewrote the client's windowing and input layer from GLFW to SDL, which is where nearly all of
+the work went:
+
+- **Every key was renumbered.** SDL scancodes are not GLFW key codes: `A` is 4 rather than 65, `F1`
+  is 58 rather than 290, the left mouse button is 1 rather than 0, and the shift modifier bit is 3
+  rather than 1. `Keys` resolved names against a hard-coded table of the old numbers, which still
+  compiled and still answered every name — with the wrong key, silently. The table is gone; names
+  are resolved through `InputConstants.getKey` against Minecraft's own, so the next renumbering
+  does not need to be noticed. A raw integer key code still passes through and now means an SDL
+  scancode, which is the reason to prefer a name.
+- The protocol's mouse buttons stay 0 left, 1 right, 2 middle — that is a wire contract shared with
+  every other branch — and are translated to SDL's numbering at the adapter boundary.
+- `window.resize` goes through `Window.setWindowed` now that `glfwSetWindowSize` is gone, and the
+  minimum size it accepts is Minecraft's own 320x240 rather than a number of ours it would have
+  silently clamped.
+- Mining passes the held item's own `SwingAnimation`, which 26.3 made an explicit argument; the
+  default would make every tool swing like a bare hand in exactly the screenshot the swing is for.
+
+Two behaviour changes outside the input layer:
+
+- **A command that would not change anything is now a failure.** `gamerule x v` fails when the rule
+  is already `v`, and `time set noon` fails when it is already noon. World resets applied their
+  determinism rules with a checked command, so the first rule that was already right aborted the
+  whole reset — which on a fresh world is most of them. Each rule is read before it is written now.
+  The check still catches a renamed rule, because an unknown rule fails the query too.
+- The narration collector implements `narrationTrigger()`, new on `NarrationElementOutput`.
+
+Two problems that were not in this code at all, recorded because they will bite anyone else
+building for 26.3:
+
+- **No NeoForge 26.3 beta could be built.** ModDevGradle 2.0.141 runs NeoFormRuntime 2.0.18, which
+  runs JavaSourceTransformer 2.0.6, which cannot apply an access transformer to an anonymous class.
+  NeoForge 26.3 needs exactly that for `HolderSet`, and applying half of it leaves an override that
+  narrows a public method to protected, so recompiling the patched sources fails. The NeoForge
+  convention plugin pins NeoFormRuntime 2.0.31, which brings JST 2.0.11 and applies it.
+- **The client could not start headless.** 26.3 asks SDL for an sRGB-capable framebuffer and Xvfb
+  with llvmpipe offers no such config, so every render backend failed in turn and the client died
+  before opening a window. The CLI now runs SDL on EGL, which does offer one.
+
 ### Phase 15 — sneak reaches the server
 
 - **`--sneak` had never done anything.** The sneak state was written straight onto the player, but

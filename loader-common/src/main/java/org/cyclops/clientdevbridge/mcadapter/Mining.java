@@ -38,7 +38,15 @@ public class Mining {
         minecraft.gameMode.continueDestroyBlock(aim.pos(), aim.face());
         // The player swings while mining, and a screenshot taken mid-break should show that rather
         // than a player standing still with a block crumbling in front of them.
-        minecraft.player.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+        //
+        // The animation comes from the held item, the way vanilla's own mining does: 26.3 made it
+        // an explicit argument rather than something swing() worked out, and passing the default
+        // instead would make every tool swing like a bare hand -- visible in exactly the
+        // screenshot this call exists for.
+        minecraft.player.swing(net.minecraft.world.InteractionHand.MAIN_HAND,
+                minecraft.player.getItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND)
+                        .getAttackAnimation(),
+                false);
         return isBroken(aim.pos());
     }
 

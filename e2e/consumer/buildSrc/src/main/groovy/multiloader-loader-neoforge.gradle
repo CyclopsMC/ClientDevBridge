@@ -27,6 +27,23 @@ dependencies {
     }
 }
 
+// ModDevGradle 2.0.141 runs NeoFormRuntime 2.0.18, which runs JavaSourceTransformer 2.0.6, which
+// cannot apply an access transformer to an anonymous class. NeoForge 26.3 needs exactly that: its
+// own access transformer widens both HolderSet$Named.contents() and the anonymous subclass of it in
+// HolderSet.emptyNamed, and applying the first without the second leaves an override that narrows
+// a public method to protected. Recompiling the patched sources then fails and no NeoForge client
+// can be built at all.
+//
+// The tool versions are a chain -- NeoFormRuntime pins JST -- so this pins the one link that is
+// reachable from here. 2.0.31 brings JST 2.0.11, which applies the line.
+//
+// Drop this once ModDevGradle itself ships a NeoFormRuntime new enough.
+configurations.configureEach {
+    if (name == 'neoFormRuntimeTool' || name == 'neoFormRuntimeExternalTools') {
+        resolutionStrategy.force 'net.neoforged:neoform-runtime:2.0.31'
+    }
+}
+
 neoForge {
     version = "${neoforge_version}"
 

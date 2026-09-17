@@ -123,6 +123,14 @@ code: `ATTACK`, `USE` and `PICK` name the bindings themselves, and `MOUSE_LEFT`/
 shield; none of it could be expressed before. `HOTBAR_1`…`HOTBAR_9` name the number row, which a
 bare `"3"` cannot reach because it parses as a key code first.
 
+A key is named, not numbered, and on this branch that matters more than it used to. Minecraft 26.3
+replaced GLFW with SDL, which numbers keys completely differently: `A` is 4 rather than 65, `F1` is
+58 rather than 290, the left mouse button is 1 rather than 0. Names (`E`, `F3`, `ESCAPE`,
+`GLFW_KEY_ENTER`) are resolved against Minecraft's own table and mean the same key on every branch.
+A raw integer is passed straight through and therefore means an SDL scancode here and a GLFW code
+on the older branches — the one thing in this protocol whose meaning depends on the Minecraft
+version. The `modifiers` bits move with it, so use the names.
+
 `player.hotbar` is the direct way to select a slot, and the one to prefer: it sets the selection
 rather than queueing a click for the next tick, and it replies with what is now held. The selection
 reaches the server lazily, right before the next interaction, exactly as it does for a player.

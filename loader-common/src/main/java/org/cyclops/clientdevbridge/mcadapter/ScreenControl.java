@@ -55,7 +55,11 @@ public class ScreenControl {
         }
     }
 
-    private static final int ESCAPE_KEY = 256;
+    /**
+     * Read from Minecraft rather than written down: 26.3 renumbered every key when it moved from
+     * GLFW to SDL, and escape went from 256 to 41. The old number still compiled.
+     */
+    private static final int ESCAPE_KEY = com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE;
 
     public static void openBlock(Aim aim) {
         Interaction.useOn(aim, InteractionHand.MAIN_HAND);

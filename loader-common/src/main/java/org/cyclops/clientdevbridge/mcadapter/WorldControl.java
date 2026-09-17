@@ -227,13 +227,40 @@ public class WorldControl {
         CommandRunner.onServerThread(() -> applyDeterminismOnServerThread(extraSetup));
     }
 
+    /**
+     * A game rule's value as the command system reports it, which is what a query answers with.
+     *
+     * Querying a rule returns its {@code getCommandResult()} -- the integer for a numeric rule,
+     * one or zero for a boolean one -- so comparing against that rather than against the message
+     * text keeps this independent of how the game happens to word itself.
+     */
+    private static int commandResult(String value) {
+        return switch (value) {
+            case "true" -> 1;
+            case "false" -> 0;
+            default -> Integer.parseInt(value);
+        };
+    }
+
     private static void applyDeterminismOnServerThread(@Nullable String extraSetup) {
         // Checked, not fire-and-forget. Minecraft 26 renamed every game rule -- camelCase became
         // snake_case, and announceAdvancements became show_advancement_messages -- so this whole
         // list failed silently on those branches for their entire life: the test world kept its
         // day/night cycle, its weather and its random ticks, and golden images passed on luck.
         // A rule that does not apply is a broken test world, so it is worth the whole reset.
+        //
+        // Each rule is read before it is written, because 26.3 made setting one to the value it
+        // already has a *failure* -- "Game rule send_command_feedback is already set to true".
+        // A checked set therefore aborted the reset on the first rule that was already right,
+        // which on a fresh world is most of them. Asking first is also what keeps the check
+        // meaningful: an unknown rule fails the query just as it failed the set, so a renamed
+        // list is still caught rather than skipped.
         for (String rule : DETERMINISM_GAMERULES) {
+            int space = rule.indexOf(' ');
+            String name = rule.substring(0, space);
+            if (CommandRunner.runChecked("gamerule " + name).value() == commandResult(rule.substring(space + 1))) {
+                continue;
+            }
             CommandRunner.runChecked("gamerule " + rule);
         }
         CommandRunner.run("time set noon");

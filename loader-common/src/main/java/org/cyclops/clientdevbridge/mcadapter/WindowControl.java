@@ -3,7 +3,6 @@ package org.cyclops.clientdevbridge.mcadapter;
 import com.mojang.blaze3d.platform.Window;
 import net.minecraft.client.Minecraft;
 import org.cyclops.clientdevbridge.protocol.RpcException;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * Resizing the window and setting the GUI scale.
@@ -16,48 +15,59 @@ import org.lwjgl.glfw.GLFW;
  */
 public class WindowControl {
 
-    public static final int MIN_SIZE = 64;
+    /**
+     * The smallest window Minecraft will make, which is its own floor rather than one of ours.
+     *
+     * {@code setWindowed} clamps anything below it, so a smaller request would be accepted here and
+     * then quietly ignored -- the caller would be told 200x200 and get 320x240.
+     */
+    public static final int MIN_WIDTH = Window.MIN_WINDOW_WIDTH;
+    public static final int MIN_HEIGHT = Window.MIN_WINDOW_HEIGHT;
     public static final int MAX_SIZE = 7680;
 
     /**
      * Resizes the window so that its framebuffer is {@code width} x {@code height} pixels.
      *
      * Framebuffer pixels are what every size in the bridge means: screenshots are in them, pixel
-     * space is them, and GUI space is them divided by the scale. GLFW does not take them. It sizes
-     * a window in screen coordinates, and on a display that scales windows -- every Retina Mac,
-     * and Windows at anything but 100% -- there are more pixels behind a screen coordinate than
-     * one. Passing the request straight through therefore worked only where the two agree: on a
-     * doubling display it produced a 1708x960 framebuffer for a request of 854x480, and with it a
-     * GUI space, screenshots and pixel coordinates all twice the size the same command produces
-     * anywhere else.
+     * space is them, and GUI space is them divided by the scale. The window toolkit does not take
+     * them. It sizes a window in screen coordinates, and on a display that scales windows -- every
+     * Retina Mac, and Windows at anything but 100% -- there are more pixels behind a screen
+     * coordinate than one. Passing the request straight through therefore worked only where the
+     * two agree: on a doubling display it produced a 1708x960 framebuffer for a request of
+     * 854x480, and with it a GUI space, screenshots and pixel coordinates all twice the size the
+     * same command produces anywhere else.
      *
-     * The window's own two sizes give the factor, and they give the real one -- the content scale
-     * GLFW reports is what the display asked for, which is not always what the framebuffer ended
-     * up at. A display scaling by a fraction can still land a pixel away from the request, because
-     * the screen coordinate that maps onto it is not a whole number. The caller is told the size
-     * that was reached rather than the one it asked for; the metrics in the result are read from
-     * the window afterwards for exactly that reason.
+     * The window's own two sizes give the factor, and they give the real one -- the pixel density
+     * the toolkit reports is what the display asked for, which is not always what the framebuffer
+     * ended up at. A display scaling by a fraction can still land a pixel away from the request,
+     * because the screen coordinate that maps onto it is not a whole number. The caller is told
+     * the size that was reached rather than the one it asked for; the metrics in the result are
+     * read from the window afterwards for exactly that reason.
      */
     public static void applySize(int width, int height) {
-        if (width < MIN_SIZE || height < MIN_SIZE || width > MAX_SIZE || height > MAX_SIZE) {
-            throw RpcException.invalidParams("Window size must be between " + MIN_SIZE + " and " + MAX_SIZE
-                    + " pixels in each dimension, but was " + width + "x" + height);
+        if (width < MIN_WIDTH || height < MIN_HEIGHT || width > MAX_SIZE || height > MAX_SIZE) {
+            throw RpcException.invalidParams("Window size must be at least " + MIN_WIDTH + "x" + MIN_HEIGHT
+                    + " and at most " + MAX_SIZE + " pixels in each dimension, but was " + width + "x" + height);
         }
 
         Minecraft minecraft = Minecraft.getInstance();
-        // The DPI conversion from 1.21, with 26's accessor: Window.getWindow() is handle() here.
+        // Minecraft's own resize rather than the window toolkit's. 26.3 replaced GLFW with SDL, and
+        // with it went glfwSetWindowSize; setWindowed is the supported way in, and going through it
+        // rather than through SDL directly means the window's bookkeeping -- the windowed size it
+        // restores to, the framebuffer size it reports -- is updated with the window instead of
+        // drifting out of step with it.
         Window window = minecraft.getWindow();
-        GLFW.glfwSetWindowSize(window.handle(),
+        window.setWindowed(
                 screenCoordinates(width, window.getWidth(), window.getScreenWidth()),
                 screenCoordinates(height, window.getHeight(), window.getScreenHeight()));
-        // GLFW delivers the resize asynchronously; asking Minecraft to re-read it now means the
-        // very next frame is already at the new size, rather than one frame later. It does not
-        // mean the window reports the new size yet -- see hasResized.
+        // The resize may still be delivered asynchronously; asking Minecraft to re-read it now
+        // means the very next frame is already at the new size, rather than one frame later. It
+        // does not mean the window reports the new size yet -- see hasResized.
         minecraft.resizeGui();
     }
 
     /**
-     * Converts a framebuffer pixel count into the screen coordinates GLFW sizes a window in.
+     * Converts a framebuffer pixel count into the screen coordinates a window is sized in.
      *
      * @param pixels the framebuffer size being asked for
      * @param currentPixels the framebuffer size now
@@ -75,11 +85,11 @@ public class WindowControl {
     /**
      * Whether the framebuffer has stopped reporting the size it had before {@link #applySize}.
      *
-     * The caller has to wait for this before doing anything that depends on the new size. GLFW's
-     * own size callback has not run when applySize returns, so the window still reports the old
-     * dimensions, and it is an edge rather than an exact match that is waited for: on a display
-     * that scales by a fraction the framebuffer can settle a pixel away from the request, and
-     * waiting for a size it will never report is waiting for the timeout.
+     * The caller has to wait for this before doing anything that depends on the new size. The
+     * toolkit's own size callback may not have run when applySize returns, so the window can still
+     * report the old dimensions, and it is an edge rather than an exact match that is waited for:
+     * on a display that scales by a fraction the framebuffer can settle a pixel away from the
+     * request, and waiting for a size it will never report is waiting for the timeout.
      */
     public static boolean hasResized(int previousWidth, int previousHeight) {
         Window window = Minecraft.getInstance().getWindow();

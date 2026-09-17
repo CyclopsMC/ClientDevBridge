@@ -259,6 +259,14 @@ public class WidgetWalker {
                 public NarrationElementOutput nest() {
                     return this;
                 }
+
+                @Override
+                public net.minecraft.client.gui.narration.NarrationTrigger narrationTrigger() {
+                    // Nothing is being hovered or focused by a person here -- the walker is asking
+                    // on its own behalf. SYSTEM says exactly that, and a list narrates its hovered
+                    // entry for it, which is the one a snapshot is about.
+                    return net.minecraft.client.gui.narration.NarrationTrigger.SYSTEM;
+                }
             });
         } catch (Throwable e) {
             // Narration is a nicety; a widget that throws while narrating must not fail the snapshot.
