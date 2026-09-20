@@ -4,6 +4,20 @@ All notable changes to ClientDevBridge are documented here.
 
 ## Unreleased
 
+### Phase 17 — a slot click goes through the screen
+
+- **A slot click goes through the screen's own `slotClicked`.** It went straight to
+  `MultiPlayerGameMode` instead, which bypasses a screen that replaces vanilla's click handling —
+  and ColossalChests replaces it for a reason: its menus run to tens of thousands of slots (a 9x9
+  iron chest has 39402) and the vanilla container-click packet carries the slot index in a *short*,
+  so it sends a packet of its own. Going round it meant the click was applied to the client's copy
+  of the inventory and then discarded: on 26 with an `IllegalArgumentException: Out of range` after
+  the menu had already been mutated, and on 1.21 silently, because the packet truncates there
+  rather than range-checking — slot 39366 went out as -26170 and the server dropped it. Either way
+  the client showed a move the server never made, until the screen was reopened. A click that
+  still cannot be delivered now says so, and says the screen needs reopening, rather than surfacing
+  as a handler that threw.
+
 ### Phase 15 — sneak reaches the server
 
 - **`--sneak` had never done anything.** The sneak state was written straight onto the player, but
