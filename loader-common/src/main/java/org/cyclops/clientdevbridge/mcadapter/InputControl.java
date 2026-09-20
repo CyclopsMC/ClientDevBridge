@@ -144,10 +144,10 @@ public class InputControl {
      * What is open is saying which operation was meant. {@code quick_move} <em>is</em> shift-click;
      * naming it skips a guess rather than faking the input the guess is made from.
      *
-     * The one thing this does not do is run a screen's own {@code slotClicked} override, and there
-     * is no way to: it is {@code protected}. A mod that filters slot moves there would be bypassed.
-     * Nothing found so far does, and the alternative -- a mixin on {@code hasShiftDown} -- buys that
-     * case with the first injection point in a mod that has none.
+     * The click is delivered through the screen's own {@code slotClicked}, the method a real click
+     * reaches once the screen has worked the operation out, rather than straight to the game mode.
+     * A screen is allowed to replace that method, and going round it bypasses the replacement --
+     * which is exactly what broke against ColossalChests. {@link SlotInput} explains the rest.
      */
     public static void slotClick(int slotId, int button, String type) {
         AbstractContainerScreen<?> screen = requireContainerScreen();
@@ -165,9 +165,25 @@ public class InputControl {
         Slot slot = menu.slots.get(slotId);
         mouseMove(screen.leftPos + slot.x + 8, screen.topPos + slot.y + 8);
 
-        // Which enum names the operation, and which method performs it, both moved in Minecraft
-        // 26; SlotInput is where that difference lives.
-        SlotInput.perform(menu.containerId, slotId, button, type);
+        // Which enum names the operation moved in Minecraft 26; SlotInput is where that lives.
+        try {
+            SlotInput.perform(screen, slot, slotId, button, type);
+        } catch (IllegalArgumentException e) {
+            // Vanilla's game mode carries the slot index in a short and applies the click to the
+            // client's copy of the menu *before* it narrows, so by the time it refuses, the two
+            // sides already disagree. Only the screen knows whether it can deliver such an index,
+            // so this cannot be checked in advance -- but it can be reported as what it is, rather
+            // than as a handler that threw.
+            throw RpcException.illegalState(String.format(
+                    "Slot %d was clicked on the client but the click could not be sent to the "
+                            + "server: %s. This screen (%s) has %d slots, and a slot index above "
+                            + "%d does not fit the container-click packet, which a screen has to "
+                            + "handle itself. The client's copy of the menu has moved and the "
+                            + "server's has not, so reopen the screen before trusting what it "
+                            + "shows.",
+                    slotId, e.getMessage(), screen.getClass().getSimpleName(), menu.slots.size(),
+                    Short.MAX_VALUE));
+        }
     }
 
     /**
