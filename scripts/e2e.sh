@@ -680,6 +680,11 @@ log "Phase 5f: break reports its own drops, and tooltip says when it cannot read
 "$CLI" --project "$CONSUMER" close-screen >/dev/null 2>&1 || true
 "$CLI" --project "$CONSUMER" command "gamemode creative" >/dev/null
 "$CLI" --project "$CONSUMER" teleport 0 4 0 >/dev/null
+# And nothing else on the ground. Phase 3 mines cobblestone at this same spot in survival, and its
+# drop lands wherever it bounces; when that is close enough to drift into reach during this break,
+# the player picks it up and the break rightly reports collecting it -- failing a check about a drop
+# it never made. A kill with nothing to kill fails, which is fine here.
+"$CLI" --project "$CONSUMER" command "kill @e[type=item]" >/dev/null 2>&1 || true
 # Something on the ground near the block, which the break must not claim credit for.
 "$CLI" --project "$CONSUMER" command "summon item 0 4 4 {Item:{id:\"minecraft:emerald\",count:1}}" >/dev/null
 "$CLI" --project "$CONSUMER" setblock 0 4 2 minecraft:stone >/dev/null
