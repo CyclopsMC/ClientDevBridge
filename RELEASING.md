@@ -7,7 +7,9 @@ Minecraft version, and `clientdevbridge-cli` maps it to the line that serves it.
 |---|---|---|
 | `master-1.21-lts` | 1.21.1 | `clientdevbridge-1.21.1-{fabric,neoforge}` |
 | `master-26-lts` | 26.1.2 | `clientdevbridge-26.1.2-{fabric,neoforge}` |
-| `master-26` | 26.2 | `clientdevbridge-26.2-{fabric,neoforge}` |
+| `master-26.2` | 26.2 (frozen) | `clientdevbridge-26.2-{fabric,neoforge}` |
+| `master-26.3` | 26.3 (frozen) | `clientdevbridge-26.3-{fabric,neoforge}` |
+| `master-26` | 26.4 | `clientdevbridge-26.4-{fabric,neoforge}` |
 
 ## What the CI already does
 
