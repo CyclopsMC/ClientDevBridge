@@ -44,7 +44,9 @@ One branch per Minecraft version line, following the Cyclops branching model:
 |---|---|---|
 | `master-1.21-lts` | 1.21.1 | `clientdevbridge-1.21.1-{fabric,neoforge}` |
 | `master-26-lts` | 26.1.2 | `clientdevbridge-26.1.2-{fabric,neoforge}` |
-| `master-26` | 26.2 | `clientdevbridge-26.2-{fabric,neoforge}` |
+| `master-26.2` | 26.2 (frozen) | `clientdevbridge-26.2-{fabric,neoforge}` |
+| `master-26.3` | 26.3 (frozen) | `clientdevbridge-26.3-{fabric,neoforge}` |
+| `master-26` | 26.4 | `clientdevbridge-26.4-{fabric,neoforge}` |
 
 Every branch lists all of them: which branch you happen to be reading is not what decides which
 Minecraft versions exist, and `clientdevbridge-cli` drives all of them from one release.
@@ -53,6 +55,10 @@ The **wire protocol is identical on every branch**, so one CLI release drives al
 on the oldest affected branch and are upmerged forwards along
 `master-1.21-lts` → `master-26-lts` → `master-26`; each branch's `.upmerge-src-branch` records where
 its changes come from.
+
+A frozen line is a Minecraft version `master-26` has moved past. It is outside that chain:
+its artifacts keep resolving for consumers still on that version, but it takes no further
+changes.
 
 ## Building
 
