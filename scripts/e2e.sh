@@ -538,6 +538,28 @@ grep -qi "ContainerScreen" <<<"$GIVE_SCREEN" \
   || fail "give closed the open container screen; status said: $GIVE_SCREEN"
 echo "give leaves an open container screen alone"
 
+# A capture has to show the frame rendered after its own input. screenshot --mouse moves the pointer
+# and captures in one request, and a capture that read the framebuffer a frame early showed the
+# hover state of wherever the pointer had been before -- on every branch, unnoticed, because
+# separate commands are far enough apart for frames to pass between them. The slot's own pixels
+# say which frame it was: highlighted in the capture that put the pointer on it, plain in the one
+# that took it away. Slot 0 is the chest's, empty or not; only the highlight differs.
+read -r SLOT_X SLOT_Y < <("$CLI" --project "$CONSUMER" --json snapshot --include-empty \
+  | python3 -c "import json,sys; s=next(s for s in json.load(sys.stdin)['container']['slots'] if s['index'] == 0); print(s['x'], s['y'])")
+capture_slot() {
+  "$CLI" --project "$CONSUMER" screenshot --region "$SLOT_X,$SLOT_Y,16,16" --name "$@" | tail -1
+}
+"$CLI" --project "$CONSUMER" mouse-move 2,2 >/dev/null
+"$CLI" --project "$CONSUMER" wait --ticks 3 >/dev/null
+SLOT_PLAIN="$(capture_slot hover-plain)"
+SLOT_HOVERED="$(capture_slot hover-on --mouse "$((SLOT_X + 8)),$((SLOT_Y + 8))")"
+SLOT_LEFT="$(capture_slot hover-off --mouse 2,2)"
+! cmp -s "$SLOT_PLAIN" "$SLOT_HOVERED" \
+  || fail "screenshot --mouse onto a slot captured it without its hover highlight, so the frame predates the move"
+cmp -s "$SLOT_PLAIN" "$SLOT_LEFT" \
+  || fail "screenshot --mouse off a slot still captured its hover highlight, so the frame predates the move"
+echo "screenshot --mouse captures the frame rendered after the pointer moved"
+
 # Closing reports what is in focus afterwards, which is not always nothing.
 "$CLI" --project "$CONSUMER" close-screen | grep -qi "world has input" \
   || fail "close-screen should say the world has input once nothing is in focus"
@@ -669,6 +691,11 @@ log "Phase 5f: break reports its own drops, and tooltip says when it cannot read
 "$CLI" --project "$CONSUMER" close-screen >/dev/null 2>&1 || true
 "$CLI" --project "$CONSUMER" command "gamemode creative" >/dev/null
 "$CLI" --project "$CONSUMER" teleport 0 4 0 >/dev/null
+# And nothing else on the ground. Phase 3 mines cobblestone at this same spot in survival, and its
+# drop lands wherever it bounces; when that is close enough to drift into reach during this break,
+# the player picks it up and the break rightly reports collecting it -- failing a check about a drop
+# it never made. A kill with nothing to kill fails, which is fine here.
+"$CLI" --project "$CONSUMER" command "kill @e[type=item]" >/dev/null 2>&1 || true
 # Something on the ground near the block, which the break must not claim credit for.
 "$CLI" --project "$CONSUMER" command "summon item 0 4 4 {Item:{id:\"minecraft:emerald\",count:1}}" >/dev/null
 "$CLI" --project "$CONSUMER" setblock 0 4 2 minecraft:stone >/dev/null

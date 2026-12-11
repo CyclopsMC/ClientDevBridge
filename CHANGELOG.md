@@ -4,6 +4,20 @@ All notable changes to ClientDevBridge are documented here.
 
 ## Unreleased
 
+### Phase 19 — a capture waits for its own frame
+
+- **`screenshot --mouse` captured where the pointer had been, not where it was put.** A capture
+  is meant to read a frame rendered after the request, and waited for one by submitting to the
+  client thread twice. But a task scheduled while another is running joins the drain already in
+  progress, and the drain runs until the queue is empty -- so the pointer move, both hops and the
+  framebuffer read all happened before a single frame was rendered, and every capture showed the
+  hover highlight and tooltip of the previous pointer position. Separate commands are far enough
+  apart for frames to pass between them, which is why nothing noticed; `--mouse` puts the input
+  and the capture in one request, and it is the option whose whole purpose is to make the cursor
+  deterministic. The wait is now on a rendered frame: the read is queued from the renderer's own
+  per-frame hook, which puts it in the drain after that frame. The suite checks that a slot is
+  highlighted in the capture that put the pointer on it, and plain in the one that took it away.
+
 ### Phase 18 — Minecraft 26.4
 
 This branch now targets Minecraft 26.4 (NeoForge 26.4.0.19-beta, Fabric API 0.169.3+26.4, loader

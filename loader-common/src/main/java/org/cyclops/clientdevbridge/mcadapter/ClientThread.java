@@ -1,5 +1,6 @@
 package org.cyclops.clientdevbridge.mcadapter;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 
 import java.util.Queue;
@@ -35,17 +36,46 @@ public class ClientThread {
     }
 
     /**
-     * Runs the supplier on the client thread, one rendered frame later than {@link #submit}.
+     * Runs the supplier on the client thread once a frame has been rendered after this call.
      *
      * {@code Minecraft#runTick} drains its scheduled tasks <em>before</em> rendering, so a task
-     * submitted now observes the framebuffer of the previous frame. Hopping once more means the
-     * frame in the buffer is one that was rendered after the request arrived, which is what makes
-     * a screenshot reflect the input that preceded it.
+     * submitted now observes the framebuffer of the previous frame. Waiting for a frame to be
+     * rendered first is what makes a screenshot reflect the input that preceded it -- above all
+     * {@code screenshot --mouse}, which moves the pointer and captures in one request.
+     *
+     * Submitting twice does not wait for a frame, which is what this used to do. A task scheduled
+     * while another is running joins the drain already in progress, and the drain runs until the
+     * queue is empty, so both hops and the capture all ran before the frame they were meant to
+     * wait for. Every capture showed the hover state of wherever the pointer had been before.
      */
     public static <T> CompletableFuture<T> submitAfterFrame(Supplier<T> supplier) {
-        return Minecraft.getInstance()
-                .submit(() -> null)
-                .thenCompose(ignored -> Minecraft.getInstance().submit(supplier));
+        CompletableFuture<T> result = new CompletableFuture<>();
+        Runnable task = () -> {
+            try {
+                result.complete(supplier.get());
+            } catch (Throwable e) {
+                result.completeExceptionally(e);
+            }
+        };
+        // Registered from the client thread, which is also the render thread: the per-frame hook
+        // may be a GPU command.
+        Minecraft.getInstance().execute(() -> queueAfterNextFrame(task));
+        return result;
+    }
+
+    /**
+     * Queues the task for the first drain after a frame that starts after this call.
+     *
+     * The fenced-task queue is the per-frame hook: {@code Minecraft#renderFrame} runs it between
+     * extracting the frame's state and rendering it, outside the task queue, once the GPU has
+     * caught up with the fence. The task is queued from there, so the drain that runs it comes
+     * after that frame has rendered. {@code schedule} rather than {@code submit} or
+     * {@code execute}: inside a frame no task is running, so both of those would run it on the
+     * spot, before the render. Must be called on the render thread, since the fence is a GPU
+     * command.
+     */
+    private static void queueAfterNextFrame(Runnable task) {
+        RenderSystem.queueFencedTask(() -> Minecraft.getInstance().schedule(task));
     }
 
     public static boolean isOnClientThread() {
