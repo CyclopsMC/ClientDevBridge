@@ -195,8 +195,10 @@ BEFORE_LEFT="$(grep -o 'at ([0-9]*,[0-9]*)' "$RUNTMP"/cdb-snapshot.txt | head -1
 # The path is read out of the snapshot rather than written down. It used to be children[0], which
 # stopped being the recipe-book button when Minecraft 26.4 put the slot groups among the screen's
 # children ahead of it -- the click then landed on a slot group and did nothing. Finding it by its
-# label keeps this testing a click by path without betting on where the path is.
-RECIPE_PATH="$(grep -F '"Recipe Book"' "$RUNTMP"/cdb-snapshot.txt | grep -o '/root/children\[[0-9]*\]' | head -1)"
+# label keeps this testing a click by path without betting on where the path is. The "|| true"
+# is what lets the line below say so when there is none: under pipefail a grep that matches
+# nothing fails the assignment, and the suite would stop here without a word.
+RECIPE_PATH="$(grep -F '"Recipe Book"' "$RUNTMP"/cdb-snapshot.txt | grep -o '/root/children\[[0-9]*\]' | head -1 || true)"
 [[ -n "$RECIPE_PATH" ]] || fail "the snapshot has no Recipe Book widget to click"
 "$CLI" --project "$CONSUMER" click --widget "$RECIPE_PATH"
 "$CLI" --project "$CONSUMER" snapshot > "$RUNTMP"/cdb-snapshot2.txt
