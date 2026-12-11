@@ -259,7 +259,7 @@ public class InputControl {
         // go down the binding path even with a screen open -- they would otherwise be delivered as
         // whichever keyboard key happens to share the button's number.
         if (screen != null && key.getType() == InputConstants.Type.KEYBOARD) {
-            KeyEvent event = new KeyEvent(key.getValue(), -1, modifiers);
+            KeyEvent event = Keys.keyEvent(key.getValue(), modifiers);
             switch (action) {
                 case "press" -> screen.keyPressed(event);
                 case "release" -> screen.keyReleased(event);

@@ -4,7 +4,9 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
+import net.minecraft.client.input.KeyEvent;
 import org.cyclops.clientdevbridge.protocol.RpcException;
+import org.lwjgl.sdl.SDLKeyboard;
 
 import javax.annotation.Nullable;
 import java.util.Locale;
@@ -133,6 +135,24 @@ public class Keys {
         };
     }
 
+    /**
+     * The key event a real press of this key would produce.
+     *
+     * A key event carries two codes: the scancode, which says which physical key it was, and the
+     * keycode, which says what that key means in the current layout. Screens read the second. An
+     * edit box deletes on keycode 8 and jumps to the start on Home's, a chat screen sends on
+     * Enter's, and so on -- so an event built with a placeholder keycode is delivered, matches
+     * nothing, and Backspace silently does nothing in a text field.
+     *
+     * The keycode is derived the way SDL derives it for a real press, with the same modifiers, so
+     * the event cannot disagree with one the keyboard would have sent. Minecraft 26.4 also added
+     * whether the press is a repeat; a synthetic press never is.
+     */
+    public static KeyEvent keyEvent(int scancode, int modifiers) {
+        int keycode = SDLKeyboard.SDL_GetKeyFromScancode(scancode, (short) modifiers, true);
+        return new KeyEvent(scancode, keycode, modifiers, false);
+    }
+
     public static InputConstants.Key toInputKey(int keyCode) {
         return InputConstants.Type.KEYBOARD.getOrCreate(keyCode);
     }
@@ -184,7 +204,7 @@ public class Keys {
             if (mouse
                     ? mapping.matchesMouse(new net.minecraft.client.input.MouseButtonEvent(
                             0, 0, new net.minecraft.client.input.MouseButtonInfo(key.getValue(), 0)))
-                    : mapping.matches(new net.minecraft.client.input.KeyEvent(key.getValue(), -1, 0))) {
+                    : mapping.matches(keyEvent(key.getValue(), 0))) {
                 return mapping;
             }
         }

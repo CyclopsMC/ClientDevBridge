@@ -4,6 +4,51 @@ All notable changes to ClientDevBridge are documented here.
 
 ## Unreleased
 
+### Phase 18 — Minecraft 26.4
+
+This branch now targets Minecraft 26.4 (NeoForge 26.4.0.19-beta, Fabric API 0.169.3+26.4, loader
+0.20.1). The 26.3 line is frozen on `master-26.3`.
+
+The toolchain had to move with it. 26.4 ships `lwjgl-jemalloc:3.4.3-mojang`, and Loom 1.15 parses
+an LWJGL version by splitting on dots and reading the last part as a number, so it failed on
+`"3-mojang"` before it could set Minecraft up at all. Every Loom that copes needs a newer Gradle, so
+Loom is on 1.20.1, Gradle on 9.9.4 and ModDevGradle on 2.0.150, in the mod and the fixture alike.
+ModDevGradle 2.0.150 runs NeoFormRuntime 2.0.31 by default, so the pin Phase 17 added for it is
+gone; the resolved NeoFormRuntime and JavaSourceTransformer are the same versions as before.
+
+26.4 gave every container slot a widget of its own, and most of the work followed from that:
+
+- **A slot click still reaches the screen.** `slotClicked` takes the slot's `SlotWidget` now, not
+  the `Slot`. It is found by reflection, so the old signature still compiled, found nothing, and
+  would have failed every `slot-click` at runtime -- the one breakage here the compiler could not
+  see. The widget also does work of its own on a click, so it is looked up and passed, not faked.
+- **The hovered slot** is a method returning a widget rather than a field holding a slot, and it is
+  overridden by the creative and recipe-book screens, so it is called -- by reflection, since an
+  access transformer cannot widen an overridden method -- rather than reimplemented.
+- **A snapshot no longer lists every slot twice.** The slot widgets sit among the screen's children,
+  so the walk picked them up as widgets on top of the container section that already reports each
+  slot in full. That cost more than space: the walk has a node budget, and a container with tens of
+  thousands of slots would have spent it on slot widgets and truncated away the real widgets after
+  them. They are skipped, but still counted, so every other widget keeps the path that resolves to
+  it. The lean snapshot is the same 788 bytes it was on 26.3.
+
+Two smaller changes:
+
+- **A key press carries its keycode.** A key event holds both the scancode (which key) and the
+  keycode (what it means in this layout), and text fields act on the second: an edit box deletes on
+  keycode 8 and jumps to the start on Home's. The synthetic event used a placeholder keycode, so it
+  was delivered and matched nothing -- Backspace did nothing in a text field. The keycode is derived
+  the way SDL derives it for a real press. Typing never exercised this, so nothing caught it; the
+  suite now presses Backspace and Home in the chat box. 26.4 also added a `repeat` flag, which a
+  synthetic press never sets.
+- `AbstractWidget.visible` is protected; `isVisible()` reads it instead.
+
+And one fault that was not 26.4's but only surfaced with it: the Cyclops GitHub Packages Maven was
+declared whether or not there were credentials for it, and Gradle answers a credentialed repository
+with none set by failing the whole resolution -- including Fabric's own loader and API, which have
+nothing to do with Cyclops. Every artifact had been cached until now; a version bump has to go to
+the network, and that is what exposed it. The repository is only declared when credentials exist.
+
 ### Phase 17 — a slot click goes through the screen
 
 - **A slot click goes through the screen's own `slotClicked`.** It went straight to

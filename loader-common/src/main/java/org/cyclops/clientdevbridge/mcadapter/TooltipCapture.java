@@ -167,7 +167,7 @@ public class TooltipCapture {
             return;
         }
         for (GuiEventListener child : children) {
-            if (child instanceof AbstractWidget widget && widget.visible && widget.isMouseOver(x, y)) {
+            if (child instanceof AbstractWidget widget && widget.isVisible() && widget.isMouseOver(x, y)) {
                 matches.add(widget);
             }
             if (child instanceof ContainerEventHandler container) {

@@ -66,12 +66,22 @@ repositories {
         filter { includeGroupAndSubgroups('org.spongepowered') }
     }
 
-    maven {
-        name "Cyclops Repo"
-        url "https://maven.pkg.github.com/CyclopsMC/packages"
-        credentials {
-            username = project.findProperty("gpr.user") ?: System.getenv("MAVEN_USERNAME") ?: System.getenv("GITHUB_USER")
-            password = project.findProperty("gpr.key") ?: System.getenv("MAVEN_KEY") ?: System.getenv("GITHUB_TOKEN")
+    // Only when there are credentials for it. Gradle throws "Username must not be null!" the moment
+    // it tries a credentialed repository with none set, then disables that repository and fails the
+    // whole resolution -- so an unauthenticated build died on dependencies that have nothing to do
+    // with Cyclops. Nothing here is published in that Maven; it is declared for consumers that do
+    // need it. The fault stayed hidden for as long as every artifact was already cached, and a
+    // Minecraft version bump, which has to go to the network for new ones, is what surfaced it.
+    def cyclopsUser = project.findProperty("gpr.user") ?: System.getenv("MAVEN_USERNAME") ?: System.getenv("GITHUB_USER")
+    def cyclopsKey = project.findProperty("gpr.key") ?: System.getenv("MAVEN_KEY") ?: System.getenv("GITHUB_TOKEN")
+    if (cyclopsUser && cyclopsKey) {
+        maven {
+            name "Cyclops Repo"
+            url "https://maven.pkg.github.com/CyclopsMC/packages"
+            credentials {
+                username = cyclopsUser
+                password = cyclopsKey
+            }
         }
     }
 }

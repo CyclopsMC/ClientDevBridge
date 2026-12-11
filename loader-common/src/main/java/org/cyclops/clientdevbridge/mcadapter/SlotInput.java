@@ -1,5 +1,6 @@
 package org.cyclops.clientdevbridge.mcadapter;
 
+import net.minecraft.client.gui.components.inventory.SlotWidget;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
@@ -58,8 +59,11 @@ public class SlotInput {
     @Nullable
     private static Method findSlotClicked() {
         try {
+            // A SlotWidget rather than a Slot from Minecraft 26.4 on. The compiler cannot see this:
+            // a lookup by the old signature still builds, finds nothing, and every slot click
+            // fails at runtime -- which is why the failure below names this method.
             Method method = AbstractContainerScreen.class.getDeclaredMethod(
-                    "slotClicked", Slot.class, int.class, int.class, ContainerInput.class);
+                    "slotClicked", SlotWidget.class, int.class, int.class, ContainerInput.class);
             method.setAccessible(true);
             return method;
         } catch (NoSuchMethodException | RuntimeException e) {
@@ -70,9 +74,12 @@ public class SlotInput {
     /**
      * Performs a click on a slot, given the protocol's name for what kind of click it is.
      *
-     * The slot is passed as well as its index because that is what a real click passes.
-     * {@code slotClicked} overwrites the index with {@code slot.index}, and that is the same
-     * number: {@code AbstractContainerMenu.addSlot} assigns each slot its position in the menu.
+     * The slot's widget is passed as well as its index because that is what a real click passes,
+     * and since 26.4 it does work of its own: {@code slotClicked} plays the widget's click and, for a
+     * quick move, records the slot it moved from. It also overwrites the index with the slot's
+     * {@code index}, which is the same number -- {@code AbstractContainerMenu.addSlot} assigns each
+     * slot its position in the menu. A slot with no widget is passed as null, which is what
+     * vanilla does with a click outside every slot, and the index is then used as given.
      */
     public static void perform(AbstractContainerScreen<?> screen, Slot slot, int slotId, int button, String type) {
         if (SLOT_CLICKED == null) {
@@ -82,7 +89,7 @@ public class SlotInput {
                             + "match the Minecraft it is running against.");
         }
         try {
-            SLOT_CLICKED.invoke(screen, slot, slotId, button, clickType(type));
+            SLOT_CLICKED.invoke(screen, SlotWidgets.widgetFor(screen, slot), slotId, button, clickType(type));
         } catch (IllegalAccessException e) {
             throw RpcException.illegalState("Could not reach AbstractContainerScreen.slotClicked: " + e);
         } catch (InvocationTargetException e) {

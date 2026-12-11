@@ -6,6 +6,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.components.inventory.SlotGroup;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
@@ -130,7 +131,18 @@ public class WidgetWalker {
         }
         int index = 0;
         for (GuiEventListener child : children) {
-            SnapshotNode node = newNode(parent, index++, child);
+            int position = index++;
+            // Since Minecraft 26.4 every slot is also a widget, grouped into a SlotGroup that sits
+            // among the screen's children. The container section below already reports each slot
+            // with its index, item and position -- more than the widget says -- so walking them
+            // again only repeats it. It also costs more than repetition: the walk has a node budget,
+            // and a container with tens of thousands of slots would spend all of it on slot widgets
+            // and truncate away the real ones after them, the scrollbar and the buttons. Skipped,
+            // but still counted, so every other widget keeps the path that resolves to it.
+            if (child instanceof SlotGroup) {
+                continue;
+            }
+            SnapshotNode node = newNode(parent, position, child);
             if (node == null) {
                 return;
             }
@@ -170,7 +182,7 @@ public class WidgetWalker {
             node.message(message == null ? null : message.getString());
             node.extra("component", message == null ? null : componentJson(message));
             node.narration(narrationOf(abstractWidget));
-            node.flags(abstractWidget.visible, abstractWidget.isActive(),
+            node.flags(abstractWidget.isVisible(), abstractWidget.isActive(),
                     abstractWidget.isFocused(), abstractWidget.isHovered());
             return;
         }
@@ -311,7 +323,8 @@ public class WidgetWalker {
         container.addProperty("imageHeight", screen.imageHeight);
         container.add("carried", PlayerControl.describeStack(-1, screen.getMenu().getCarried()));
 
-        Slot hovered = screen.hoveredSlot;
+        // A method returning the slot's widget since 26.4, not a field holding the slot.
+        Slot hovered = SlotWidgets.hoveredSlot(screen);
         JsonArray slots = new JsonArray();
         for (Slot slot : screen.getMenu().slots) {
             JsonObject slotObject = PlayerControl.describeStack(slot.index, slot.getItem());

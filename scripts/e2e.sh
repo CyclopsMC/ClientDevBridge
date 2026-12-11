@@ -166,7 +166,13 @@ log "Phase 3: tooltips"
 
 log "Phase 3: click a widget by path and confirm the screen reacted"
 BEFORE_LEFT="$(grep -o 'at ([0-9]*,[0-9]*)' "$RUNTMP"/cdb-snapshot.txt | head -1)"
-"$CLI" --project "$CONSUMER" click --widget "/root/children[0]"
+# The path is read out of the snapshot rather than written down. It used to be children[0], which
+# stopped being the recipe-book button when Minecraft 26.4 put the slot groups among the screen's
+# children ahead of it -- the click then landed on a slot group and did nothing. Finding it by its
+# label keeps this testing a click by path without betting on where the path is.
+RECIPE_PATH="$(grep -F '"Recipe Book"' "$RUNTMP"/cdb-snapshot.txt | grep -o '/root/children\[[0-9]*\]' | head -1)"
+[[ -n "$RECIPE_PATH" ]] || fail "the snapshot has no Recipe Book widget to click"
+"$CLI" --project "$CONSUMER" click --widget "$RECIPE_PATH"
 "$CLI" --project "$CONSUMER" snapshot > "$RUNTMP"/cdb-snapshot2.txt
 AFTER_LEFT="$(grep -o 'at ([0-9]*,[0-9]*)' "$RUNTMP"/cdb-snapshot2.txt | head -1)"
 [[ "$BEFORE_LEFT" != "$AFTER_LEFT" ]] || fail "clicking the recipe-book button changed nothing (was $BEFORE_LEFT)"
@@ -663,6 +669,35 @@ UNMODELLED="$("$CLI" --project "$CONSUMER" --json tooltip --at 5,5 \
   || fail "tooltip should explain that a mod-drawn tooltip is unreachable"
 "$CLI" --project "$CONSUMER" close-screen >/dev/null
 echo "tooltip distinguishes 'nothing there' from 'nothing I can read'"
+
+log "Phase 5g: a key press reaches a text field"
+# A key event carries two codes -- the scancode (which key) and the keycode (what it means in this
+# layout) -- and text fields act on the second: an edit box deletes on keycode 8, jumps to the start
+# on Home's, and so on. A synthetic event with a placeholder keycode is delivered without complaint
+# and matches nothing, so Backspace did nothing at all. Typing goes through charTyped and never
+# exercised this, which is how the gap went unnoticed.
+#
+# Chat rather than a search box: T opens it with its edit box already focused, so nothing here
+# depends on clicking a position.
+"$CLI" --project "$CONSUMER" close-screen >/dev/null 2>&1 || true
+"$CLI" --project "$CONSUMER" key T >/dev/null
+"$CLI" --project "$CONSUMER" wait --screen ChatScreen --timeout 5000 >/dev/null \
+  || fail "pressing T did not open chat"
+"$CLI" --project "$CONSUMER" type "bridges" >/dev/null
+"$CLI" --project "$CONSUMER" key BACKSPACE >/dev/null
+"$CLI" --project "$CONSUMER" snapshot > "$RUNTMP"/cdb-chat.txt
+grep -qF '= "bridge"' "$RUNTMP"/cdb-chat.txt \
+  || fail "Backspace did not delete in a text field: $(grep -F 'EditBox' "$RUNTMP"/cdb-chat.txt | head -1)"
+# And a key that only means something by its keycode, rather than one with a character of its own.
+"$CLI" --project "$CONSUMER" key HOME >/dev/null
+"$CLI" --project "$CONSUMER" type ">" >/dev/null
+"$CLI" --project "$CONSUMER" snapshot > "$RUNTMP"/cdb-chat.txt
+grep -qF '= ">bridge"' "$RUNTMP"/cdb-chat.txt \
+  || fail "Home did not move the cursor to the start: $(grep -F 'EditBox' "$RUNTMP"/cdb-chat.txt | head -1)"
+# Escape, not Enter: sending it would put a chat message into every later screenshot.
+"$CLI" --project "$CONSUMER" key ESCAPE >/dev/null
+"$CLI" --project "$CONSUMER" close-screen >/dev/null 2>&1 || true
+echo "Backspace and Home both act on a text field"
 
 log "logs"
 "$CLI" --project "$CONSUMER" logs --lines 5 --level warn >/dev/null
