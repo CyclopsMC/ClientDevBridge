@@ -21,15 +21,16 @@ LOADER="${1:-neoforge}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FLOPPER_BRANCH="$(git -C "$ROOT" rev-parse --abbrev-ref HEAD)"
 FLOPPER_DIR="$ROOT/e2e/flopper"
-# A port only when one was asked for. Left to itself the CLI takes the first free one, which is
-# what lets the neoforge suite and the fabric suite -- the guide says to run both -- be in flight
-# at the same time without being told about each other.
+# A port only when one was asked for. Left to itself the CLI takes the first free one, so the suite
+# does not fail on a port some other client on this machine already holds. That does not make the
+# neoforge and fabric suites safe to overlap: both drive the same consumer, the CLI runs one client
+# per project, and this script starts by stopping whatever client the consumer already has.
 PORT_ARGS=()
 if [[ -n "${CDB_PORT:-}" ]]; then
   PORT_ARGS=(--port "$CDB_PORT")
 fi
-# One scratch directory per run, for the same reason: two suites sharing "$RUNTMP"/cdb-snapshot.txt
-# read each other's output and fail on findings that belong to the other one.
+# One scratch directory per run, so a run never reads captured output that another run wrote and
+# fails on findings that belong to it.
 RUNTMP="$(mktemp -d "${TMPDIR:-/tmp}/cdb-e2e-XXXXXX")"
 
 cd "$ROOT"

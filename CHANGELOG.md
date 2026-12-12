@@ -144,11 +144,13 @@ building for 26.3:
 
 ### Phase 13 — smaller things agents asked for
 
-- **The end-to-end suites can run at the same time.** `scripts/e2e.sh` pinned the client to port
-  25599 and both suites captured output into fixed `/tmp/cdb-*.txt` paths, so the neoforge run and
-  the fabric run — which the guide says to run both of — could not overlap: one refused to start,
-  and where they did not collide on the port they read each other's captured output. The port is
-  left to the CLI now (`CDB_PORT` still pins one), and each run gets its own scratch directory.
+- **An end-to-end run no longer collides with other clients on the port or in `/tmp`.**
+  `scripts/e2e.sh` pinned the client to port 25599 and captured output into fixed
+  `/tmp/cdb-*.txt` paths, so it refused to start next to any other client and could read output
+  another run wrote. The port is left to the CLI now (`CDB_PORT` still pins one), and each run gets
+  its own scratch directory. The neoforge and fabric suites still run one after the other: both
+  drive the same consumer, the CLI runs one client per project, and each suite begins by stopping
+  that project's client.
 
 - **`window.resize` sizes the framebuffer, not the window.** It was passing the request straight to
   GLFW, which sizes a window in screen coordinates — and on a display that scales windows, which is
